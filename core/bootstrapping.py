@@ -1,9 +1,15 @@
+"""
+Authors: 
+    Vasilisa Usova
+    Samuele Tosatto
+"""
+
 from core.train_model import BayesianOptimization
 from core.bayesian_mixture_model import BayesianModel
 from multiprocessing import Process
 import numpy as np
 from time import time
-from scipy.special import logsumexp, log_softmax
+from scipy.special import logsumexp
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -227,13 +233,19 @@ class Bootstrapping:
         if self.estimand_func:
             bootstrapped_estimates.append(self.estimand_func(bo.model))
 
-    def get_mean_std(self, x, y): 
-        # get_integrated_std is calculated on saved mesh. do the same here/?
-        density = [b.get_density(x, y) for b in self.bootstrappers]
+    def get_mean_std(self): 
+        """
+        Calculate the mean std between bootstrapped models on default mesh
+
+        """
+        density = [b.get_density(self.X_mesh, self.Y_mesh) for b in self.bootstrappers]
         return np.mean(np.std(density, axis = 0))
 
     def get_integrated_std(self):
-        # repetition?
+        """
+        Integrated std between bootstrapped models on default mesh
+
+        """
         density = [b.get_density(self.X_mesh, self.Y_mesh) for b in self.bootstrappers]
         dx = np.mean(np.diff(self.x_lin))
         dy = np.mean(np.diff(self.y_lin))
@@ -251,7 +263,7 @@ class Bootstrapping:
         samples_I, samples_Q = [], []
         self.proposal_pdf = ProposalPDFUniform(np.min(self.x_lin), np.max(self.x_lin), np.min(self.y_lin), np.max(self.y_lin))
         c = target_pdf.max/self.proposal_pdf.max
-        number_of_samples = int(2e4) # 2e4 until 26.05.2025 for alpha = 3 #int(1e5)#int(2e4) # was for Nov - Dec plots int(1e6) #50000
+        number_of_samples = int(2e4)
         x, y = self.proposal_pdf.sample_coordinates(number_of_samples)
         pdf_arr = target_pdf(x, y)
         urnd = np.random.uniform(0, 1, number_of_samples)
@@ -348,11 +360,11 @@ class Bootstrapping:
         rej_time = t3 - t2
         if self.with_rejection:
             return x_opt, y_opt, target_pdf.entropy, \
-                    self.get_mean_std(self.X_mesh, self.Y_mesh), self.get_integrated_std(), \
+                    self.get_mean_std(), self.get_integrated_std(), \
                     bootstr_time, rej_time
         else:
             return x_opt, y_opt, None, \
-                self.get_mean_std(self.X_mesh, self.Y_mesh), self.get_integrated_std(), \
+                self.get_mean_std(), self.get_integrated_std(), \
                 bootstr_time, rej_time
         
 

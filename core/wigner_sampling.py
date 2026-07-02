@@ -1,8 +1,13 @@
+""" 
+Author: 
+    Vasilisa Usova
+
+"""
+
 from core.bootstrapping import ProposalPDFUniform
 from core.bayesian_mixture_model import Model
 from scipy.stats import multivariate_normal
 import numpy as np
-from typing import Callable, Tuple
 
 
 def rejection_sampling(proposal_pdf, target_pdf, number_of_samples):

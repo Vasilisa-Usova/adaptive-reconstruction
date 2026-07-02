@@ -1,3 +1,9 @@
+""" 
+Author: 
+    Vasilisa Usova
+
+"""
+
 import numpy as np
 import qutip as qt
 from time import time
@@ -6,6 +12,7 @@ from reconstruction.base_reconstruction import BaseReconstructor
 class QuTipReconstructor(BaseReconstructor):
     """
     Reconstructor class for the data simulated with QuTip
+
     """
     
     def __init__(self, qutip_dm, sampler, **kwargs):
@@ -14,6 +21,7 @@ class QuTipReconstructor(BaseReconstructor):
         :type qutip_dm: qutip.Qobj
         :param sampler: sampling strategy for the reconstruction algorithm
         :type sampler: Bootstrapping instance
+        
         """
         super().__init__(sampler, **kwargs)
         self.qutip_dm = qutip_dm

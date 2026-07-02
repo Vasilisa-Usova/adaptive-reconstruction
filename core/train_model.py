@@ -1,3 +1,9 @@
+"""
+Authors: 
+    Samuele Tosatto
+    Vasilisa Usova
+"""
+
 import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import multivariate_normal
@@ -18,10 +24,9 @@ class BayesianOptimization:
     def __init__(self, bayesian_model: BayesianModel, 
                  init_model: Model, 
                  batch_size: int, 
-                 gamma=1., 
-                 summation=False, 
-                 amp_imbalance = 0.1, 
-                 angle_imbalance = 0.2):
+                 gamma = 1., 
+                 summation = False, 
+                 amp_imbalance = 0.1):
         """
         :param bayesian_model: Bayesian model, that contains information about priori distributions
         :type bayesian_model: BayesianModel
@@ -29,13 +34,11 @@ class BayesianOptimization:
         :type init_model: Model
         :param batch_size: number of samples per batch
         :type batch_size: int
-        :param regularization: - check
+        :param gamma:coefficient weighting the prior relative to the likelihood
         :type regularization: float
-        :param summation: --- remove?
+        :param summation: if True, use the sum of log-likelihoods; otherwise use the mean
         :param amp_imbalance: allowed imbalance in amplitude between left and right Gaussians
         :type amp_imbalance: float
-        :param regularization_imbalance: --- remove?
-        :param angle_imbalance: --- remove?
         """
         self.bayesian_model = bayesian_model
         self.model = init_model
@@ -44,7 +47,6 @@ class BayesianOptimization:
         self.gamma = gamma
         self.summation = summation
         self.amp_imbalance = amp_imbalance
-        self.angle_imbalance = angle_imbalance
         self.batch_size = batch_size
         self.X_bounds = (-5, 5)
         self.Y_bounds = (-5, 5)
@@ -58,7 +60,7 @@ class BayesianOptimization:
         Check that initial parameter guess is not at the boundary,
         otherwise scipy.optimize would stuck at the boundary
         during the optimization
-        :param params_to_check: model  parameters
+        :param params_to_check: model parameters
         :type params_to_check: array-like
         :param bounds: list of bounds for each parameter
         :type bounds: list of 2-element sets (min, max)
@@ -74,10 +76,12 @@ class BayesianOptimization:
         return params_to_check
 
     def optimize(self):
-        '''
+        """
         Run optimization, given prior distributions from Bayesian model and initial model guess.
         :returns: optimized model parameters
-        '''
+        
+        """
+        
         init_parameters = self.parameters
         if isinstance(self.bayesian_model, BayesianModel):
             bnds = [self.X_bounds, self.Y_bounds] + [(0.25, 1), (0.25, 1), (-np.pi/2 - eps, np.pi/2 + eps)] + \
@@ -92,14 +96,6 @@ class BayesianOptimization:
         self.model = Model.get_from_parameters(optimum.x)
         self.parameters = optimum.x
 
-
-    #def get_covariance_parameters(self, cov):
-    #    return scipy.linalg.sqrtm(cov - np.eye(2) * damped_inversion).reshape(-1)
-
-    #def get_covariance_matrix(self, parameters):
-    #    M = np.array(parameters).reshape(2, 2)
-    #    return M @ M.T + np.eye(2) * damped_inversion
-
     def get_loss(self, parameters):
         """
         Loss for the Bayesian Model optimization
@@ -108,6 +104,7 @@ class BayesianOptimization:
         :type parameters: array-like
         :returns: MAP loss
         :rtype: float
+
         """
         model = Model.get_from_parameters(parameters)
         return - self.bayesian_model.maximum_a_posteriori(np.array(self.X), np.array(self.Y), np.array(self.P),
@@ -119,12 +116,13 @@ class BayesianOptimization:
         """
         Save the new measured data 
 
-        :param x: phase space coordinates along Re(\beta) (I)
-        :type x:
-        :param y: phase space coordinates along Im(\beta) (Q)
-        :type y:
+        :param x: phase space coordinate along Re(\beta) (I)
+        :type x: float
+        :param y: phase space coordinate along Im(\beta) (Q)
+        :type y: float
         :param p: Wigner values measured at phase space coordinates (x, y)
-        :type p:
+        :type p: float
+
         """
         self.X.append(x)
         self.Y.append(y)
@@ -137,6 +135,7 @@ class BayesianOptimization:
         :param number_of_samples: number of points to sample
         :type number_of_samples: int
         :returns: sampled coordinates in phase space
+        :rtype: np.ndarray
         """
         return self.model.sample_coordinates(number_of_samples = number_of_samples)
 

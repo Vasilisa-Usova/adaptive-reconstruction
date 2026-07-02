@@ -1,8 +1,12 @@
-import numpy as np
+"""
+Authors: 
+    Samuele Tosatto
+    Vasilisa Usova
+"""
 
+import numpy as np
 from core.parametrized_iw import ParametrizedInverseWishart
 from scipy.stats import multivariate_normal
-
 from core.bayesian_mixture_model import BayesianModel
 from core.parametrized_iw import ParametrizedInverseWishart
 

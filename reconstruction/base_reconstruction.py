@@ -1,7 +1,12 @@
+""" 
+Author: 
+    Vasilisa Usova
+
+"""
+
 import matplotlib.pyplot as plt
 from multiprocessing import Manager
 from threading  import Thread
-#from DataHandling.core import Measurement, DataSet
 from queue import Queue
 import numpy as np
 from time import time
@@ -9,26 +14,6 @@ from core.bootstrapping import Bootstrapping
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from IPython.display import display
-'''
-def approximate_fidelity(x, y, W_sim, W_map):
-    return np.sum(np.multiply(W_sim, W_map))*np.mean(np.diff(x))*np.mean(np.diff(y))*np.pi
-
-def fidelity_2(x, y, W_sim, W_map):
-    if approximate_fidelity(x, y, W_map, W_map) < approximate_fidelity(x, y, W_sim, W_sim):
-        return approximate_fidelity(x, y, W_sim, W_map)/approximate_fidelity(x, y, W_sim, W_sim)
-    else: 
-        return approximate_fidelity(x, y, W_sim, W_map)/approximate_fidelity(x, y, W_map, W_map)
-
-def Wigner_cat(x, y, al, phi=np.pi, coherent = False):
-    #wants coordinate in x+ip
-    coordinate = x + 1j*y
-    right = np.exp(-2 * abs(coordinate - al)**2)
-    left = np.exp(-2 * abs(coordinate + al)**2)
-    if coherent:
-        return 2/np.pi*right
-    center = - 2 * 0.5 * np.exp(-2 * abs(coordinate)**2) * np.cos(4 * al * np.imag(coordinate) + phi)
-    return (right + left + center)/np.pi
-'''
 
 class BaseReconstructor():
     """
@@ -48,12 +33,14 @@ class BaseReconstructor():
             self.exit_conditions = kwargs['exit_conditions']
         else:
             self.exit_conditions = {'fidelity_threshold': 0.2, 'min_number_of_iterations': 25, 'max_number_of_iterations': 60}
+        self.init_points = kwargs['initial_points'] if'initial_points' in kwargs.keys() else 40
         self.reinitialise(sampler)
 
     def reinitialise(self, sampler: Bootstrapping):
         """
         Clear all the previous reconstruction parameters and metrics before starting the new reconstruction
         """
+        self.fig, self.axs = None, None
         self.measurements_I = []
         self.measurements_Q = []
         self.times = {'SamplingTime': [], 'MeasTime': [], 'ReconstrTime': [], 'Total': [], 'BootstrTime': [], 'RejTime': []}
@@ -74,12 +61,13 @@ class BaseReconstructor():
         :type y_batch: np.ndarray
         :param p_batch: corresponding Wigner function value
         :type x_batch: np.ndarray
+
         """
         for (x, y, p) in zip(x_batch, y_batch, p_batch):
             self.sampler.notify(x, y, p)
     
     def measure_points(self, *args, **kwargs):
-        raise NotImplementedError('This function has to be implemented in the inherited class.')
+        raise NotImplementedError('Should be implemented in the subclass.')
     
     def sample_points(self, reconstruction_index: int, bootstrappers: list, bootstrapped_estimates: list):
         """
@@ -94,7 +82,7 @@ class BaseReconstructor():
         """
         x_batch, y_batch = [], []
         t1 = time()
-        if reconstruction_index*self.sampler.batch_size < 40:
+        if reconstruction_index*self.sampler.batch_size < self.init_points:
             x_batch, y_batch = self.sampler.sampling_from_distribution()
             self.sampler.optimize()
             entropy, mean_std, int_std, bootstr_time, rej_time = np.nan, np.nan, np.nan, np.nan, np.nan
@@ -113,12 +101,19 @@ class BaseReconstructor():
     def run(self, threshold = 0.1, **kwargs):
         """
         Runs the reconstruction algorithm by performing measurement and sampling in two threads.
-        kwargs may include as a key:
-        fidelity_func: function used to calculate fidelity
-        exit_conditions: 
-        plot_steps
-        plot_interactive
-        plot_final
+        
+        :param threshold: threshold value for a deviatiob between models, integrated over phase space.
+        The reconstruction exists one the integrated deviation is below threshold value.
+        :type threshold: float
+        :param kwargs: Optional keyword arguments:
+            * ``metadata``: measurement metadata (dict)
+            * ``fidelity_func``: function used to calculate fidelity (callable)
+            * ``plot_steps``: plot each reconstruction sterp. Warning: plotting "live" adds latency.
+            If 'plotly', uses interactive plotly backend. If 'matplotlib', produces a new plot
+            with matplotlib for each step.
+            * ``plot_final``: plot the final reconstruction result
+        :type kwargs: dict
+
         """
         self.metadata = kwargs['metadata'] if 'metadata' in kwargs.keys() else {}
         self.queue = Queue()
@@ -132,7 +127,7 @@ class BaseReconstructor():
                 if reconstruction_index > self.exit_conditions['min_number_of_iterations']:
                     if (self.int_std[-1] < threshold):
                         break
-                if (reconstruction_index == self.exit_conditions['min_number_of_iterations']) and (kwargs['fidelity_func'](self.sampler) < self.exit_conditions['fidelity_threshold']):
+                if (reconstruction_index == self.exit_conditions['min_number_of_iterations']) and (kwargs['fidelity_func'](self.sampler) > self.exit_conditions['fidelity_threshold']):
                     print('F after min number of it: ', kwargs['fidelity_func'](self.sampler), 'F threshold: ', self.exit_conditions['fidelity_threshold'])
                     break
                 (x_batch, y_batch) = self.queue.get()
@@ -143,7 +138,6 @@ class BaseReconstructor():
                 thread1.join()
                 thread2.join()
                 if reconstruction_index > 0:
-                    print(type(x_batch))
                     self.notify_with_batch(x_batch, y_batch, self.current_I_measurement)
 
                 self.times['SamplingTime'].append(self.sampling_time)
@@ -153,18 +147,24 @@ class BaseReconstructor():
                 self.bootstrap_params.append([b.get_parameters().tolist() for b in bootstrappers])
                 self.bootstrapped_estimates.append(list(bootstrapped_estimates))
                 if 'plot_steps' in kwargs.keys():
-                    if kwargs['plot_interactive']:
+                    if kwargs['plot_steps'] == 'plotly':
                         if self.fig:
                             self.update_plot()
                         else:
                             self.init_plot()
-                    elif kwargs['plot_steps']:
+                    elif kwargs['plot_steps'] == 'matplotlib':
                         self.plot_meas_vs_prediction()
+                    else:
+                        raise Exception('You can use only dash (interactive updates) or matplotlib backends')
         if 'plot_final' in kwargs.keys():
             if kwargs['plot_final']:
                 self.plot_meas_vs_prediction()
 
     def plot_meas_vs_prediction(self):
+        """
+        Matplotlib figure
+        
+        """
         self.fig, self.axs = plt.subplots(1, 2, layout = 'constrained', figsize = (4, 2), sharex = True, sharey = True)
         self.axs[0].scatter(self.sampler._bo.X, self.sampler._bo.Y, c = self.sampler._bo.P,
                             cmap='RdBu_r', vmin = -2/np.pi, vmax = 2/np.pi, s = 1)
@@ -180,12 +180,13 @@ class BaseReconstructor():
         self.axs[1].set_title("Prediction", fontsize = 8)
         self.axs[1].set_aspect('equal')
         self.axs[1].tick_params(labelsize = 6)
-        plt.show()
-
-    #def plot_meas_plot_meas_vs_prediction_interactive(self):
-        
+        plt.show()  
 
     def init_plot(self):
+        """
+        Initalise plotly figure
+
+        """
 
         self.plot_wigner_axis_I = np.linspace(-5, 5, 301)
         self.plot_wigner_axis_Q = np.linspace(-3, 3, 151)
@@ -242,6 +243,10 @@ class BaseReconstructor():
         display(self.fig)
 
     def update_plot(self):
+        """
+        Update plotly figure
+
+        """
 
         W_map = self.sampler._bo.model.get_density(*np.meshgrid(self.plot_wigner_axis_I, self.plot_wigner_axis_Q))
 
@@ -258,43 +263,3 @@ class BaseReconstructor():
 
     def get_reconstruction_data(self):
         return self.sampler._bo.X, self.sampler._bo.Y, self.sampler._bo.P
-
-    '''
-    def get_fidelity(self, alpha = 3, xf = None, yf = None):
-
-        model_fitted = self.sampler._bo.model
-        rotated_params = corrected_params(model_fitted.get_parameters())
-        model_fitted = Model.get_from_parameters(rotated_params)
-    
-        xf = xf if xf else np.linspace(-5, 5, 1001)
-        yf = yf if yf else np.linspace(-4, 4, 601)
-        W_reconstr = self.sampler._bo.model.get_density(*np.meshgrid(xf, yf))
-        W_ideal = Wigner_cat(*np.meshgrid(xf, yf), alpha)
-        return fidelity_2(xf, yf, W_reconstr, W_ideal)
-
-    def get_reconstruction_dataset(self):
-        order_parameter = self.new_meas.shape_swept_parameter
-        #print(order_parameter)
-        return DataSet({},
-                       {'I': Measurement('I', self.measurements_I, '', order_parameter, metadata = self.metadata),
-                        'Q': Measurement('Q', self.measurements_Q, '', order_parameter, metadata = self.metadata),},
-                       {})
-
-    def get_reconstruction_additional_dataset(self):
-        order_parameter = self.new_meas.shape_swept_parameter
-        return DataSet({},
-                       {'samples_I': Measurement('samples_I', self.sampler._bo.X, '', order_parameter),
-                        'samples_Q': Measurement('samples_Q', self.sampler._bo.Y, '', order_parameter),
-                        'samples_P': Measurement('samples_P', self.sampler._bo.P, '', order_parameter),
-                        'int_std': Measurement('int_std', self.int_std[-1], '', order_parameter),
-                        'model_parameters': Measurement('model_parameters', self.reconstruction_params[-1], '', order_parameter),
-                        'SamplingTime': Measurement('SamplingTime', np.mean(self.times['SamplingTime']), '', order_parameter),
-                        'BootstrTime': Measurement('BootstrTime', np.nanmean(self.times['BootstrTime']), '', order_parameter),
-                        'RejTime': Measurement('RejTime', np.nanmean(self.times['RejTime']), '', order_parameter),
-                        'MeasurementTime': Measurement('MeasurementTime', np.mean(self.times['MeasTime']), '', order_parameter),
-                        #'ReconstructionTime': Measurement('ReconstructionTime', np.mean(self.times['ReconstrTime']), '', order_parameter),
-                        'TotalGMMTime': Measurement('TotalGMMTime', np.mean(self.times['Total']), '', order_parameter),
-                        }, 
-                       {})
-
-'''

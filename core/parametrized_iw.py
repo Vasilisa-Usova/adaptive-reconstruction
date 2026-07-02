@@ -1,10 +1,13 @@
+"""
+Author: 
+    Samuele Tosatto
+"""
+
 import numpy as np
 import scipy.linalg
-from scipy.stats import multivariate_normal, norm, invwishart, wishart
+from scipy.stats import multivariate_normal, invwishart
 from scipy.special import multigammaln
-from scipy.optimize import minimize
 from matplotlib import pyplot as plt
-#from core.bayesian_mixture_model import cov_from_sigma_parametrisation, cov_in_sigma_parametrisation
 
 damped_inversion = 1E-7
 dimensions = 2

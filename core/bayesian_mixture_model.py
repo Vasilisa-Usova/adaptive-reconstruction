@@ -1,3 +1,9 @@
+"""
+Authors: 
+    Samuele Tosatto
+    Vasilisa Usova
+"""
+
 from core.parametrized_iw import ParametrizedInverseWishart
 from scipy.stats import norm, multivariate_normal
 import numpy as np
