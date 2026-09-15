@@ -10,6 +10,8 @@ from scipy.stats import multivariate_normal
 from matplotlib import pyplot as plt
 from typing import Any
 from core.bayesian_mixture_model import BayesianModel, Model
+from core.squeezed_bayesian_model import BayesianSqueezedStateModel, SqueezedStateModel
+from core.gkp_state_model import BayesianGKPStateModel, GKPStateModel
 
 eps = 1e-3
 P = 0.8076032
@@ -91,9 +93,22 @@ class BayesianOptimization:
                     (0.1, 0.5 + eps)]
             init_parameters = self.check_bounds(init_parameters, bnds)
             optimum = minimize(lambda x: self.get_loss(x), init_parameters, bounds = bnds)
-        else:
-            optimum = minimize(lambda x: self.get_loss(x), init_parameters, method = 'powell')
-        self.model = Model.get_from_parameters(optimum.x)
+            self.model = Model.get_from_parameters(optimum.x)
+        elif isinstance(self.bayesian_model, BayesianSqueezedStateModel):
+            bnds = [self.X_bounds, self.Y_bounds, (0.25, 1), (-np.inf, np.inf)]#, (0.2, 1 + eps)] # python def - half purity
+            init_parameters = self.check_bounds(init_parameters, bnds)
+            optimum = minimize(lambda x: self.get_loss(x), init_parameters, bounds = bnds)
+            self.model = SqueezedStateModel.get_from_parameters(optimum.x)
+        elif isinstance(self.bayesian_model, BayesianGKPStateModel):
+            bnds = [(1e-2, np.sqrt(np.pi)/2), (0.25, 30), 
+                    self.X_bounds, self.Y_bounds, (-np.inf, np.inf), (eps, np.inf)]#, (0.2, 1 + eps)] # python def - half purity
+            init_parameters = self.check_bounds(init_parameters, bnds)
+            optimum = minimize(lambda x: self.get_loss(x), init_parameters, bounds = bnds)
+            self.model = GKPStateModel.get_from_parameters(optimum.x)
+        #else:
+        #    optimum = minimize(lambda x: self.get_loss(x), init_parameters, method = 'powell')
+        else: 
+            raise Exception('This type of Model is not defined')
         self.parameters = optimum.x
 
     def get_loss(self, parameters):
@@ -106,11 +121,17 @@ class BayesianOptimization:
         :rtype: float
 
         """
-        model = Model.get_from_parameters(parameters)
-        return - self.bayesian_model.maximum_a_posteriori(np.array(self.X), np.array(self.Y), np.array(self.P),
+        if isinstance(self.bayesian_model, BayesianModel):
+            model = Model.get_from_parameters(parameters)
+        elif isinstance(self.bayesian_model, BayesianSqueezedStateModel):
+            model = SqueezedStateModel.get_from_parameters(parameters)
+        elif isinstance(self.bayesian_model, BayesianGKPStateModel):
+            model = GKPStateModel.get_from_parameters(parameters)
+        ans= - self.bayesian_model.maximum_a_posteriori(np.array(self.X), np.array(self.Y), np.array(self.P),
                                                             model, self.batch_size,
                                                             gamma=self.gamma,
                                                             summation=self.summation)
+        return ans
     
     def notify(self, x, y, p):
         """

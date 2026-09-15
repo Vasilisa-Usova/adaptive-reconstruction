@@ -82,7 +82,7 @@ class BaseReconstructor():
         """
         x_batch, y_batch = [], []
         t1 = time()
-        if reconstruction_index*self.sampler.batch_size < self.init_points:
+        if reconstruction_index*self.sampler.batch_size <= self.init_points:
             x_batch, y_batch = self.sampler.sampling_from_distribution()
             self.sampler.optimize()
             entropy, mean_std, int_std, bootstr_time, rej_time = np.nan, np.nan, np.nan, np.nan, np.nan
@@ -154,6 +154,8 @@ class BaseReconstructor():
                             self.init_plot()
                     elif kwargs['plot_steps'] == 'matplotlib':
                         self.plot_meas_vs_prediction()
+                    elif kwargs['plot_steps'] == 'none':
+                        continue
                     else:
                         raise Exception('You can use only dash (interactive updates) or matplotlib backends')
         if 'plot_final' in kwargs.keys():

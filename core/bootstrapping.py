@@ -155,7 +155,6 @@ class Bootstrapping:
                         gamma = 0.2, 
                         initial_beta = 1,
                         amp_imbalance = 0.05, 
-                        angle_imbalance = 0.2,
                         entropy_upper_threshold = 2, 
                         entropy_lower_threshold = -2, 
                         with_rejection = False,
@@ -190,7 +189,6 @@ class Bootstrapping:
                              batch_size = batch_size,
                              gamma=gamma,
                              amp_imbalance=amp_imbalance,
-                             angle_imbalance = angle_imbalance,
                              summation=True)
         
         self.entropy_upper_threshold = entropy_upper_threshold
@@ -200,8 +198,8 @@ class Bootstrapping:
         self.with_rejection = with_rejection
         self.random_initialization = random_initialization
         self.gamma = gamma
-        self.x_lin = np.linspace(-4, 4, 401)
-        self.y_lin = np.linspace(-4, 4, 401)
+        self.x_lin = np.linspace(-2, 2, 201) #np.linspace(-4, 4, 401)
+        self.y_lin = np.linspace(-2, 2, 201) #np.linspace(-4, 4, 401)
         self.X_mesh, self.Y_mesh = np.meshgrid(self.x_lin, self.y_lin)
         self.beta = initial_beta
         self.bootstrappers: list[BayesianModel] = []
@@ -274,7 +272,7 @@ class Bootstrapping:
         samples_I = np.append(samples_I, x_arr)
         samples_Q = np.append(samples_Q, y_arr)
         #debug plotting
-        """ print(len(possible_indices))
+        """print(len(possible_indices))
         help_I, help_Q = x[possible_indices], y[possible_indices]
         fig, axs = plt.subplots(1, 2, sharey = True, sharex = True, figsize = (4, 2))
         vm = np.log(target_pdf.max)#np.max(c*self.proposal_pdf.get_density(self.X_mesh, self.Y_mesh))
@@ -285,7 +283,7 @@ class Bootstrapping:
         axs[1].set_aspect('equal')
         axs[1].scatter(help_I, help_Q, color='r', marker='x', s = 0.2)
         cbar = fig.colorbar(pcm, ax=axs, shrink=0.6) 
-        plt.show()   """
+        plt.show()  """
         return samples_I, samples_Q
     
     def optimal_sampling(self, **kwargs):
@@ -342,13 +340,13 @@ class Bootstrapping:
                 rand_x = np.random.choice(range(n_points), size=n_points, replace=True)
                 self.get_model_from_one_bayesian_optimizer(init_model, rand_x, self.bootstrappers, bootstrapped_estimates)
         t2 = time()
-        if self.with_rejection:    
+        if self.with_rejection:  
             target_pdf = Boltzmann(self.bootstrappers, self.x_lin, self.y_lin, self.beta)
             while (target_pdf.entropy > self.entropy_upper_threshold) or (target_pdf.entropy < self.entropy_lower_threshold):
                 if target_pdf.entropy < self.entropy_lower_threshold:
                     self.beta /= 2
                 else:
-                    self.beta *= 1.5
+                    self.beta *= 10# 1.5
                 target_pdf = Boltzmann(self.bootstrappers, self.x_lin, self.y_lin, self.beta)
             self.entropies.append(target_pdf.entropy)
             x_opt, y_opt = self.rejection_sampling(target_pdf)

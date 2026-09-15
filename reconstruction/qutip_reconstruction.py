@@ -5,6 +5,7 @@ Author:
 """
 
 import numpy as np
+import random
 import qutip as qt
 from time import time
 from reconstruction.base_reconstruction import BaseReconstructor
@@ -26,6 +27,9 @@ class QuTipReconstructor(BaseReconstructor):
         super().__init__(sampler, **kwargs)
         self.qutip_dm = qutip_dm
         self.meas_time = None
+        self.single_shot = False
+        self.number_of_shots = 100
+        self.g = 2 # quadrature convention
 
     def measure_points(self, reconstruction_index, x, y, kwargs):
         """ 
@@ -34,9 +38,19 @@ class QuTipReconstructor(BaseReconstructor):
 
         """
         t1 = time()
-        bosonic_dim = self.qutip_dm.shape[0] // 2
-        measure_operator = qt.tensor(qt.qeye(bosonic_dim), qt.Qobj([[1, 0], [0, -1]]))
-        wigner_map = qt.wigner(qt.ptrace(self.qutip_dm*measure_operator, 0), x, y, g = 2)
-        self.current_I_measurement = np.diag(wigner_map) + np.random.normal(0, 0.05, x.shape)
+        bosonic_dim = np.max(self.qutip_dm.dims[0])
+        if len(self.qutip_dm.dims[0]) > 1: # cavity + qubit
+            measure_operator = qt.tensor(qt.qeye(bosonic_dim), qt.Qobj([[1, 0], [0, -1]]))
+            wigner_map = qt.wigner(qt.ptrace(self.qutip_dm*measure_operator, 0), x, y, g = self.g)
+        else: # cavity only
+            wigner_map = qt.wigner(self.qutip_dm, x, y, g = self.g)
+        if self.single_shot:
+            probs = 0.5*(1 + np.pi/2*np.diag(wigner_map)) # for positive mapping
+            parities = np.zeros(probs.shape)
+            for i in range(len(probs)):
+                parities[i] = np.mean(np.array([random.choices([1, -1], weights=[probs[i], 1 - probs[i]]) for j in range(self.number_of_shots)]))
+            self.current_I_measurement = parities*2/np.pi
+        else:
+            self.current_I_measurement = np.diag(wigner_map) + np.random.normal(0, 0.05, x.shape)
         self.current_Q_measurement = np.zeros(x.shape)
         self.meas_time = time() - t1
